@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3-State Cellular Automaton (Infinite Grid)</title>
+<style>
+* { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+body { margin: 0; display: flex; height: 100vh; background: #111; color: #eee; overflow: hidden; }
+#sidebar {
+width: 340px; background: #1c1c1e; border-right: 1px solid #333;
+padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+}
+h2 { margin: 0 0 4px 0; font-size: 16px; color: #fff; }
+.section { background: #262629; padding: 10px; border-radius: 8px; border: 1px solid #38383c; }
+.section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; color: #aaa; margin-bottom: 8px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+button {
+background: #3a3a3e; color: #fff; border: 1px solid #555; padding: 6px 10px;
+border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 600;
+}
+button:hover { background: #4a4a50; }
+button.primary { background: #2563eb; border-color: #3b82f6; }
+button.primary:hover { background: #1d4ed8; }
+button.danger { background: #7f1d1d; border-color: #991b1b; }
+button.small { padding: 2px 6px; font-size: 11px; }
+select, input[type="number"] {
+background: #141416; color: #fff; border: 1px solid #444; border-radius: 4px;
+padding: 4px 6px; font-size: 12px;
+}
+input[type="number"] { width: 44px; }
+input[type="color"] { width: 32px; height: 24px; border: none; background: none; cursor: pointer; }
+.rule-group { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #333; }
+.rule-group:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+.rule-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-size: 12px; font-weight: bold; }
+.pair-row { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; }
+#canvas-container { 
+	flex: 1; 
+	position: relative; 
+	cursor: url("data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2v20M2 12h20' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M12 2v20M2 12h20' stroke='%2300f0ff' stroke-width='2'/%3E%3C/svg%3E") 12 12, crosshair; 
+}
+canvas { display: block; width: 100%; height: 100%; }
+#hud {
+position: absolute; bottom: 12px; left: 12px; background: rgba(20,20,22,0.85);
+padding: 6px 10px; border-radius: 6px; font-size: 12px; pointer-events: none;
+border: 1px solid #333;
+}
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+<div>
+<h2>3-State Life Simulator</h2>
+<div style="font-size: 11px; color: #999; line-height: 1.4;">
+  Click/drag to paint • Right/Shift-drag to pan • Scroll to zoom<br>
+  <b>Keys:</b> Space: Play • S/→: Step • Z/←: Undo • C: Clear • N: Noise • M: Mutate
+</div>
+
+</div>
+
+<!-- Playback Controls -->
+<div class="section">
+<div class="section-title">Simulation Controls</div>
+<div class="row" style="margin-bottom: 8px;">
+  <label style="font-size: 12px;">Grid:</label>
+  <select id="grid-mode" style="flex:1;">
+    <option value="square">Square (8 Neighbors)</option>
+    <option value="hex">Hexagonal (6 Neighbors)</option>
+  </select>
+</div>
+<div class="row">
+  <button id="btn-play" class="primary">Play</button>
+  <button id="btn-step">Step</button>
+  <button id="btn-undo" title="Step back or undo last draw (Z / Left Arrow)">Undo</button>
+  <button id="btn-reset" title="Reset back to your starting drawing before Play/Step">Reset</button>
+  <button id="btn-clear" class="danger">Clear</button>
+  <button id="btn-center">Center</button>
+</div>
+
+<div class="row" style="margin-top: 6px;">
+  <button class="small" id="btn-export-pattern" style="flex:1;">Copy Grid + Rules</button>
+  <button class="small" id="btn-import-pattern" style="flex:1;">Paste Grid + Rules</button>
+</div>
+<div class="row" style="margin-top: 8px;">
+<label style="font-size: 12px;">Speed (FPS):</label>
+<input type="range" id="speed-slider" min="1" max="60" value="12" style="flex:1;">
+<span id="speed-val" style="font-size: 12px; width: 22px;">12</span>
+</div>
+</div>
+
+<!-- Noise Generator -->
+<div class="section">
+<div class="section-title">Random Noise Patch</div>
+<div class="row">
+<select id="noise-size">
+<option value="3">3 x 3</option>
+<option value="5" selected>5 x 5</option>
+<option value="10">10 x 10</option>
+<option value="15">15 x 15</option>
+<option value="25">25 x 25</option>
+</select>
+<button id="btn-noise">Generate at Center</button>
+</div>
+</div>
+
+<!-- Color Theme -->
+<div class="section">
+<div class="section-title">State Colors</div>
+<div class="row" style="justify-content: space-between;">
+<label style="font-size:12px;">0 (Off) <input type="color" id="col-0" value="#000000"></label>
+<label style="font-size:12px;">1 (a) <input type="color" id="col-1" value="#64748b"></label>
+<label style="font-size:12px;">2 (b) <input type="color" id="col-2" value="#ffffff"></label>
+</div>
+<div class="row" style="margin-top: 6px;">
+<button class="small" onclick="setColors('#000000','#64748b','#ffffff')">Black/Grey/White</button>
+<button class="small" onclick="setColors('#000000','#ffffff','#ef4444')">Black/White/Red</button>
+</div>
+</div>
+
+<!-- Rule Builder -->
+<div class="section">
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+<span class="section-title" style="margin:0;">Transition Rules (# of a, # of b)</span>
+<button class="small" id="btn-mutate" title="Slightly randomize one rule">Mutate</button>
+</div>
+<div class="row" style="margin-bottom: 8px;">
+  <select id="preset-select" style="flex:1;">
+    <option value="custom" hidden>Custom</option>
+    <option value="default">Square: Balanced Ecosystem (Default)</option>
+    <option value="conway">Square: Conway's Game of Life (B3/S23)</option>
+    <option value="brians">Square: Brian's Brain (Glider Chaos)</option>
+    <option value="spiral">Square: Spiral Waves</option>
+    <option value="crystal">Square: Crystalline Growth</option>
+    <option value="predator">Square: Predator &amp; Prey</option>
+    <option value="coral">Square: Symbiotic Coral</option>
+    <option value="amoeba">Square: Electric Amoeba</option>
+    <option value="nursery">Square: Binary Star Nursery</option>
+    <option value="hex_gliders">Hex: Glider Nursery (Ventrella Style)</option>
+    <option value="hex_spiral">Hex: Hexagonal Spiral Waves</option>
+    <option value="hex_crystal">Hex: Snowflake Crystal</option>
+  </select>
+  <button class="small" id="btn-load-preset">Load</button>
+</div>
+<div class="row" style="margin-bottom: 8px;">
+  <button class="small" id="btn-export-rules" style="flex:1;">Copy Rules</button>
+  <button class="small" id="btn-import-rules" style="flex:1;">Paste Rules</button>
+</div>
+<div id="rules-container"></div>
+</div>
+</div>
+
+<div id="canvas-container">
+<canvas id="grid-canvas"></canvas>
+<div id="hud">Gen: <span id="gen-count">0</span> | Active Cells: <span id="cell-count">0</span> | Zoom: <span id="zoom-val">16</span>px</div>
+</div>
+
+<script>
+// --- INFINITE SPARSE GRID STATE ---
+let gridMode = 'square';
+let cells = new Map(); // Key: "x,y", Value: 1 or 2 (0 is omitted)
+let generation = 0;
+
+const SQRT3 = Math.sqrt(3);
+const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+const SQUARE_DIRS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+
+function hexToPixel(q, r) {
+  const rad = cellSize * 0.58;
+  return { x: rad * SQRT3 * (q + r / 2), y: rad * 1.5 * r };
+}
+
+function pixelToHex(px, py) {
+  const rad = cellSize * 0.58;
+  const q = ((SQRT3 / 3) * px - (1 / 3) * py) / rad;
+  const r = ((2 / 3) * py) / rad;
+  let rx = Math.round(q), ry = Math.round(-q - r), rz = Math.round(r);
+  const dx = Math.abs(rx - q), dy = Math.abs(ry - (-q - r)), dz = Math.abs(rz - r);
+  if (dx > dy && dx > dz) rx = -ry - rz;
+  else if (dy > dz) ry = -rx - rz;
+  else rz = -rx - ry;
+  return { gx: rx, gy: rz };
+}
+
+function drawHex(cx, cy, rad) {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 180) * (60 * i - 30);
+    const vx = cx + rad * Math.cos(angle);
+    const vy = cy + rad * Math.sin(angle);
+    if (i === 0) ctx.moveTo(vx, vy);
+    else ctx.lineTo(vx, vy);
+  }
+  ctx.closePath();
+}
+let running = false;
+let fps = 12;
+let lastFrameTime = 0;
+
+// --- HISTORY & RESET SNAPSHOTS ---
+let historyStack = []; // Stores previous grid states (up to 100 steps)
+let initialSnapshot = null; // Stores your last edited pattern before simulation runs
+
+function saveHistory() {
+  historyStack.push({
+    cells: new Map(cells),
+    generation: generation
+  });
+  if (historyStack.length > 100) historyStack.shift();
+}
+
+function saveInitialSnapshot() {
+  generation = 0;
+  initialSnapshot = new Map(cells);
+}
+
+
+// Camera / Viewport
+let camX = 0;
+let camY = 0;
+let cellSize = 16;
+
+// Colors
+let colors = ['#000000', '#64748b', '#ffffff'];
+
+// Rule Definitions: B1(0->1), S1(1->1), E1(1->2), B2(0->2), S2(2->2), E2(2->1)
+const ruleMeta = [
+{ key: 'B1', label: 'B1 (0 → 1)' },
+{ key: 'S1', label: 'S1 (1 → 1)' },
+{ key: 'E1', label: 'E1 (1 → 2)' },
+{ key: 'B2', label: 'B2 (0 → 2)' },
+{ key: 'S2', label: 'S2 (2 → 2)' },
+{ key: 'E2', label: 'E2 (2 → 1)' }
+];
+
+// Default starter ruleset
+let rules = {
+B1: [{ a: 2, b: 1 }, { a: 2, b: 2 }],
+S1: [{ a: 2, b: 0 }, { a: 1, b: 1 }],
+E1: [{ a: 0, b: 3 }, { a: 1, b: 2 }],
+B2: [{ a: 1, b: 2 }],
+S2: [{ a: 2, b: 2 }, { a: 1, b: 2 }],
+E2: [{ a: 2, b: 1 }]
+};
+
+const canvas = document.getElementById('grid-canvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+canvas.width = canvas.parentElement.clientWidth;
+canvas.height = canvas.parentElement.clientHeight;
+draw();
+}
+window.addEventListener('resize', resizeCanvas);
+
+// --- SIMULATION LOGIC ---
+function matchesRule(ruleList, aCount, bCount, allowZeroZero) {
+if (!allowZeroZero && aCount === 0 && bCount === 0) return false;
+for (let i = 0; i < ruleList.length; i++) {
+if (ruleList[i].a === aCount && ruleList[i].b === bCount) return true;
+}
+return false;
+}
+
+function stepSimulation() {
+saveHistory();
+const candidates = new Map(); // "x,y" -> { a: 0, b: 0, current: 0 }
+
+// Gather active cells and their 8 neighbors
+for (const [key, state] of cells.entries()) {
+const [cx, cy] = key.split(',').map(Number);
+if (!candidates.has(key)) candidates.set(key, { a: 0, b: 0, current: state });
+else candidates.get(key).current = state;
+
+const dirs = gridMode === 'hex' ? HEX_DIRS : SQUARE_DIRS;
+for (let i = 0; i < dirs.length; i++) {
+  const nKey = `${cx + dirs[i][0]},${cy + dirs[i][1]}`;
+  let entry = candidates.get(nKey);
+  if (!entry) {
+    entry = { a: 0, b: 0, current: cells.get(nKey) || 0 };
+    candidates.set(nKey, entry);
+  }
+  if (state === 1) entry.a++;
+  else if (state === 2) entry.b++;
+}
+}
+
+const nextCells = new Map();
+
+for (const [key, info] of candidates.entries()) {
+const { a, b, current } = info;
+let nextState = 0;
+
+// White (2) transitions take priority over Grey (1) transitions on ties
+if (current === 0) {
+if (matchesRule(rules.B2, a, b, false)) nextState = 2;
+else if (matchesRule(rules.B1, a, b, false)) nextState = 1;
+} else if (current === 1) {
+if (matchesRule(rules.E1, a, b, true)) nextState = 2;
+else if (matchesRule(rules.S1, a, b, true)) nextState = 1;
+} else if (current === 2) {
+if (matchesRule(rules.S2, a, b, true)) nextState = 2;
+else if (matchesRule(rules.E2, a, b, true)) nextState = 1;
+}
+
+if (nextState > 0) nextCells.set(key, nextState);
+}
+
+cells = nextCells;
+generation++;
+updateHUD();
+draw();
+}
+
+// --- RENDERING ---
+function draw() {
+  ctx.fillStyle = colors[0];
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const halfW = canvas.width / 2;
+  const halfH = canvas.height / 2;
+
+  if (gridMode === 'square') {
+    const minCol = Math.floor((camX - halfW) / cellSize) - 1;
+    const maxCol = Math.ceil((camX + halfW) / cellSize) + 1;
+    const minRow = Math.floor((camY - halfH) / cellSize) - 1;
+    const maxRow = Math.ceil((camY + halfH) / cellSize) + 1;
+
+    if (cellSize >= 8) {
+      ctx.strokeStyle = 'rgba(128, 128, 128, 0.2)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = minCol; x <= maxCol; x++) {
+        const px = Math.floor(x * cellSize - camX + halfW) + 0.5;
+        ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height);
+      }
+      for (let y = minRow; y <= maxRow; y++) {
+        const py = Math.floor(y * cellSize - camY + halfH) + 0.5;
+        ctx.moveTo(0, py); ctx.lineTo(canvas.width, py);
+      }
+      ctx.stroke();
+    }
+
+    for (const [key, state] of cells.entries()) {
+      const [x, y] = key.split(',').map(Number);
+      if (x < minCol || x > maxCol || y < minRow || y > maxRow) continue;
+      const px = x * cellSize - camX + halfW;
+      const py = y * cellSize - camY + halfH;
+      ctx.fillStyle = colors[state];
+      ctx.fillRect(px, py, cellSize, cellSize);
+    }
+
+    if (hoverCell) {
+      const hx = hoverCell.x * cellSize - camX + halfW;
+      const hy = hoverCell.y * cellSize - camY + halfH;
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hx + 1, hy + 1, cellSize - 2, cellSize - 2);
+    }
+  } else {
+    const rad = cellSize * 0.58;
+    if (cellSize >= 8) {
+      ctx.strokeStyle = 'rgba(128, 128, 128, 0.2)';
+      ctx.lineWidth = 1;
+      const minR = Math.floor((camY - halfH) / (rad * 1.5)) - 2;
+      const maxR = Math.ceil((camY + halfH) / (rad * 1.5)) + 2;
+      for (let r = minR; r <= maxR; r++) {
+        const minQ = Math.floor((camX - halfW) / (rad * SQRT3) - r / 2) - 2;
+        const maxQ = Math.ceil((camX + halfW) / (rad * SQRT3) - r / 2) + 2;
+        for (let q = minQ; q <= maxQ; q++) {
+          const p = hexToPixel(q, r);
+          drawHex(p.x - camX + halfW, p.y - camY + halfH, rad);
+          ctx.stroke();
+        }
+      }
+    }
+
+    for (const [key, state] of cells.entries()) {
+      const [q, r] = key.split(',').map(Number);
+      const p = hexToPixel(q, r);
+      const sx = p.x - camX + halfW, sy = p.y - camY + halfH;
+      if (sx < -rad * 2 || sx > canvas.width + rad * 2 || sy < -rad * 2 || sy > canvas.height + rad * 2) continue;
+      drawHex(sx, sy, rad + 0.35);
+      ctx.fillStyle = colors[state];
+      ctx.fill();
+    }
+
+    if (hoverCell) {
+      const p = hexToPixel(hoverCell.x, hoverCell.y);
+      drawHex(p.x - camX + halfW, p.y - camY + halfH, Math.max(1, rad - 1));
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+}
+
+
+function updateHUD() {
+document.getElementById('gen-count').textContent = generation;
+document.getElementById('cell-count').textContent = cells.size;
+document.getElementById('zoom-val').textContent = cellSize;
+}
+
+// --- INTERACTION (CLICK, DRAG PAINT, PAN, ZOOM) ---
+let isPanning = false;
+let isDrawing = false;
+let drawState = 1;
+let lastPaintedKey = null;
+let hoverCell = null;
+let panStart = { x: 0, y: 0 };
+
+function getGridCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  const wx = e.clientX - rect.left - canvas.width / 2 + camX;
+  const wy = e.clientY - rect.top - canvas.height / 2 + camY;
+  if (gridMode === 'hex') {
+    const { gx, gy } = pixelToHex(wx, wy);
+    return { gx, gy, key: `${gx},${gy}` };
+  }
+  const gx = Math.floor(wx / cellSize);
+  const gy = Math.floor(wy / cellSize);
+  return { gx, gy, key: `${gx},${gy}` };
+}
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 2 || e.button === 1 || e.shiftKey) {
+    isPanning = true;
+    panStart = { x: e.clientX + camX, y: e.clientY + camY };
+  } else if (e.button === 0) {
+    saveHistory();
+    isDrawing = true;
+    const { key } = getGridCoords(e);
+    const cur = cells.get(key) || 0;
+    drawState = (cur + 1) % 3;
+    lastPaintedKey = key;
+    if (drawState === 0) cells.delete(key);
+    else cells.set(key, drawState);
+    updateHUD();
+    draw();
+  }
+});
+
+window.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const insideCanvas = (
+    e.clientX >= rect.left && e.clientX <= rect.right &&
+    e.clientY >= rect.top && e.clientY <= rect.bottom
+  );
+
+  if (insideCanvas) {
+    const { gx, gy, key } = getGridCoords(e);
+    hoverCell = { x: gx, y: gy };
+
+    if (isDrawing && key !== lastPaintedKey) {
+      lastPaintedKey = key;
+      if (drawState === 0) cells.delete(key);
+      else cells.set(key, drawState);
+      updateHUD();
+    }
+  } else {
+    hoverCell = null;
+  }
+
+  if (isPanning) {
+    camX = panStart.x - e.clientX;
+    camY = panStart.y - e.clientY;
+  }
+
+  draw();
+});
+
+window.addEventListener('mouseup', () => {
+  if (isDrawing) saveInitialSnapshot();
+  isPanning = false;
+  isDrawing = false;
+  lastPaintedKey = null;
+});
+
+canvas.addEventListener('wheel', e => {
+e.preventDefault();
+const factor = e.deltaY < 0 ? 1.2 : 0.8;
+const nextSize = e.deltaY < 0
+  ? Math.max(cellSize + 1, Math.round(cellSize * 1.2))
+  : Math.min(cellSize - 1, Math.round(cellSize * 0.8));
+cellSize = Math.max(2, Math.min(64, nextSize));
+
+updateHUD();
+draw();
+}, { passive: false });
+
+
+// --- UI & RULE BUILDER ---
+function setPresetCustom() {
+  document.getElementById('preset-select').value = 'custom';
+}
+function renderRulesUI() {
+  const container = document.getElementById('rules-container');
+  container.innerHTML = '';
+  const maxN = gridMode === 'hex' ? 6 : 8;
+  ruleMeta.forEach(({ key, label }) => {
+    const groupDiv = document.createElement('div');
+    groupDiv.className = 'rule-group';
+    const header = document.createElement('div');
+    header.className = 'rule-header';
+    header.innerHTML = `<span>${label}</span>`;
+    
+    // PLACE 1: addBtn.onclick
+    const addBtn = document.createElement('button');
+    addBtn.className = 'small';
+    addBtn.textContent = '+ Add';
+    addBtn.onclick = () => {
+      rules[key].push({ a: 1, b: 1 });
+      setPresetCustom(); // <-- Added here
+      renderRulesUI();
+    };
+    header.appendChild(addBtn);
+    groupDiv.appendChild(header);
+
+    // Show a message when all rules are deleted
+    if (rules[key].length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:11px; color:#777; font-style:italic; margin-top:2px;';
+      empty.textContent = 'Disabled (no pairs)';
+      groupDiv.appendChild(empty);
+    }
+
+    rules[key].forEach((pair, idx) => {
+      const row = document.createElement('div');
+      row.className = 'pair-row';
+      
+      // PLACE 2a: inputA.onchange
+      const inputA = document.createElement('input');
+      inputA.type = 'number'; inputA.min = 0; inputA.max = maxN; inputA.value = pair.a;
+      inputA.onchange = () => {
+        let val = Math.max(0, Math.min(maxN, parseInt(inputA.value) || 0));
+        if (val + pair.b > maxN) pair.b = maxN - val;
+        pair.a = val;
+        setPresetCustom();
+        renderRulesUI();
+      };
+
+      // PLACE 2b: inputB.onchange
+      const inputB = document.createElement('input');
+      inputB.type = 'number'; inputB.min = 0; inputB.max = maxN; inputB.value = pair.b;
+      inputB.onchange = () => {
+        let val = Math.max(0, Math.min(maxN, parseInt(inputB.value) || 0));
+        if (pair.a + val > maxN) pair.a = maxN - val;
+        pair.b = val;
+        setPresetCustom();
+        renderRulesUI();
+      };
+
+      row.appendChild(inputA);
+      row.appendChild(document.createTextNode('a, '));
+      row.appendChild(inputB);
+      row.appendChild(document.createTextNode('b'));
+
+      // PLACE 3: delBtn.onclick (now always shown, even for the last rule)
+      const delBtn = document.createElement('button');
+      delBtn.className = 'small danger';
+      delBtn.textContent = '×';
+      delBtn.style.marginLeft = 'auto';
+      delBtn.onclick = () => {
+        rules[key].splice(idx, 1);
+        setPresetCustom(); // <-- Added here
+        renderRulesUI();
+      };
+      row.appendChild(delBtn);
+
+      groupDiv.appendChild(row);
+    });
+    container.appendChild(groupDiv);
+  });
+}
+
+// --- BUTTON HOOKS ---
+document.getElementById('grid-mode').onchange = function() {
+  gridMode = this.value;
+  running = false;
+  document.getElementById('btn-play').textContent = 'Play';
+  renderRulesUI();
+  draw();
+};
+
+document.getElementById('btn-play').onclick = function() {
+running = !running;
+this.textContent = running ? 'Pause' : 'Play';
+};
+document.getElementById('btn-step').onclick = () => {
+running = false;
+document.getElementById('btn-play').textContent = 'Play';
+stepSimulation();
+};
+document.getElementById('btn-undo').onclick = () => {
+  if (historyStack.length === 0) return;
+  running = false;
+  document.getElementById('btn-play').textContent = 'Play';
+  const prev = historyStack.pop();
+  cells = prev.cells;
+  generation = prev.generation;
+  updateHUD();
+  draw();
+};
+
+document.getElementById('btn-reset').onclick = () => {
+  if (!initialSnapshot) return;
+  saveHistory();
+  running = false;
+  document.getElementById('btn-play').textContent = 'Play';
+  cells = new Map(initialSnapshot);
+  generation = 0;
+  updateHUD();
+  draw();
+};
+
+document.getElementById('btn-clear').onclick = () => {
+saveHistory();
+cells.clear();
+initialSnapshot = null;
+generation = 0;
+updateHUD();
+draw();
+};
+document.getElementById('btn-center').onclick = () => {
+camX = 0; camY = 0;
+draw();
+};
+document.getElementById('speed-slider').oninput = function() {
+fps = parseInt(this.value);
+document.getElementById('speed-val').textContent = fps;
+};
+document.getElementById('btn-noise').onclick = () => {
+saveHistory();
+const size = parseInt(document.getElementById('noise-size').value);
+const startX = Math.floor(camX / cellSize) - Math.floor(size / 2);
+const startY = Math.floor(camY / cellSize) - Math.floor(size / 2);
+for (let x = 0; x < size; x++) {
+for (let y = 0; y < size; y++) {
+const key = `${startX + x},${startY + y}`;
+const r = Math.floor(Math.random() * 3);
+if (r === 0) cells.delete(key);
+else cells.set(key, r);
+}
+}
+saveInitialSnapshot();
+updateHUD();
+draw();
+};
+document.getElementById('btn-mutate').onclick = () => {
+  const maxN = gridMode === 'hex' ? 6 : 8;
+  const keys = Object.keys(rules);
+  const rKey = keys[Math.floor(Math.random() * keys.length)];
+  const list = rules[rKey];
+  const action = Math.random();
+  if (list.length === 0 || (action < 0.3 && list.length < 5)) {
+    const a = Math.floor(Math.random() * (maxN - 1));
+    const b = Math.floor(Math.random() * (maxN - a + 1));
+    if (a + b > 0) list.push({ a, b });
+  } else if (action < 0.5 && list.length > 0) {
+    list.splice(Math.floor(Math.random() * list.length), 1);
+  } else {
+    const pair = list[Math.floor(Math.random() * list.length)];
+    if (Math.random() < 0.5) pair.a = Math.max(0, Math.min(maxN - pair.b, pair.a + (Math.random() < 0.5 ? 1 : -1)));
+    else pair.b = Math.max(0, Math.min(maxN - pair.a, pair.b + (Math.random() < 0.5 ? 1 : -1)));
+  }
+  setPresetCustom();
+  renderRulesUI();
+};
+document.getElementById('btn-export-rules').onclick = function() {
+  const code = JSON.stringify(rules);
+  navigator.clipboard.writeText(code).then(() => {
+    const orig = this.textContent;
+    this.textContent = 'Copied to clipboard';
+    setTimeout(() => this.textContent = orig, 1200);
+  });
+};
+
+document.getElementById('btn-import-rules').onclick = () => {
+  const input = prompt('Paste your saved ruleset code:');
+  if (!input) return;
+  try {
+    const parsed = JSON.parse(input.trim());
+    const requiredKeys = ['B1', 'S1', 'E1', 'B2', 'S2', 'E2'];
+    const isValid = requiredKeys.every(k =>
+      Array.isArray(parsed[k]) &&
+      parsed[k].every(p => typeof p.a === 'number' && typeof p.b === 'number')
+    );
+    if (!isValid) throw new Error('Invalid format');
+    rules = parsed;
+    setPresetCustom();
+    renderRulesUI();
+  } catch (err) {
+    alert('Invalid ruleset code. Please paste a valid ruleset string.');
+  }
+};
+document.getElementById('btn-export-pattern').onclick = function() {
+  const snapshot = {
+    rules: rules,
+    cells: Array.from(cells.entries()),
+    generation: generation
+  };
+  navigator.clipboard.writeText(JSON.stringify(snapshot)).then(() => {
+    const orig = this.textContent;
+    this.textContent = 'Copied!';
+    setTimeout(() => this.textContent = orig, 1200);
+  });
+};
+
+document.getElementById('btn-import-pattern').onclick = () => {
+  const input = prompt('Paste your saved Grid + Rules code:');
+  if (!input) return;
+  try {
+    const parsed = JSON.parse(input.trim());
+    if (!parsed.rules || !Array.isArray(parsed.cells)) throw new Error('Invalid format');
+
+    running = false;
+    document.getElementById('btn-play').textContent = 'Play';
+
+    rules = parsed.rules;
+    cells = new Map(parsed.cells);
+    generation = typeof parsed.generation === 'number' ? parsed.generation : 0;
+
+    setPresetCustom();
+    renderRulesUI();
+    updateHUD();
+    draw();
+  } catch (err) {
+    alert('Invalid save code. Please paste a valid Grid + Rules string.');
+  }
+};
+const presets = {
+  default: {
+    B1: [{ a: 2, b: 1 }, { a: 2, b: 2 }],
+    S1: [{ a: 2, b: 0 }, { a: 1, b: 1 }],
+    E1: [{ a: 0, b: 3 }, { a: 1, b: 2 }],
+    B2: [{ a: 1, b: 2 }],
+    S2: [{ a: 2, b: 2 }, { a: 1, b: 2 }],
+    E2: [{ a: 2, b: 1 }]
+  },
+    conway: {
+    B1: [
+      { a: 3, b: 0 }, { a: 3, b: 1 }, { a: 3, b: 2 },
+      { a: 3, b: 3 }, { a: 3, b: 4 }, { a: 3, b: 5 }
+    ],
+    S1: [
+      { a: 2, b: 0 }, { a: 2, b: 1 }, { a: 2, b: 2 }, { a: 2, b: 3 }, { a: 2, b: 4 }, { a: 2, b: 5 }, { a: 2, b: 6 },
+      { a: 3, b: 0 }, { a: 3, b: 1 }, { a: 3, b: 2 }, { a: 3, b: 3 }, { a: 3, b: 4 }, { a: 3, b: 5 }
+    ],
+    E1: [],
+    B2: [],
+    S2: [],
+    E2: []
+  },
+
+  brians: {
+    // Classic 3-state Brian's Brain: State 1 (firing) -> State 2 (refractory) -> State 0 (dead)
+    B1: [{ a: 2, b: 0 }, { a: 2, b: 1 }, { a: 2, b: 2 }, { a: 2, b: 3 }, { a: 2, b: 4 }, { a: 2, b: 5 }, { a: 2, b: 6 }],
+    S1: [],
+    E1: [
+      { a: 0, b: 0 }, { a: 1, b: 0 }, { a: 2, b: 0 }, { a: 3, b: 0 }, { a: 4, b: 0 }, { a: 5, b: 0 }, { a: 6, b: 0 }, { a: 7, b: 0 }, { a: 8, b: 0 },
+      { a: 0, b: 1 }, { a: 1, b: 1 }, { a: 2, b: 1 }, { a: 3, b: 1 }, { a: 4, b: 1 }, { a: 5, b: 1 }, { a: 6, b: 1 }, { a: 7, b: 1 },
+      { a: 0, b: 2 }, { a: 1, b: 2 }, { a: 2, b: 2 }, { a: 3, b: 2 }, { a: 4, b: 2 }, { a: 5, b: 2 }, { a: 6, b: 2 }
+    ],
+    B2: [],
+    S2: [],
+    E2: []
+  },
+  spiral: {
+    B1: [{ a: 2, b: 0 }, { a: 3, b: 0 }, { a: 2, b: 1 }],
+    S1: [{ a: 2, b: 0 }, { a: 3, b: 0 }],
+    E1: [{ a: 4, b: 0 }, { a: 3, b: 1 }, { a: 2, b: 2 }],
+    B2: [],
+    S2: [{ a: 1, b: 2 }, { a: 2, b: 2 }],
+    E2: []
+  },
+  crystal: {
+    B1: [{ a: 1, b: 0 }, { a: 1, b: 1 }],
+    S1: [{ a: 1, b: 0 }, { a: 2, b: 0 }, { a: 3, b: 0 }, { a: 4, b: 0 }, { a: 5, b: 0 }],
+    E1: [{ a: 6, b: 0 }, { a: 5, b: 1 }],
+    B2: [{ a: 0, b: 1 }],
+    S2: [{ a: 0, b: 1 }, { a: 0, b: 2 }, { a: 0, b: 3 }, { a: 1, b: 2 }],
+    E2: []
+  },
+  predator: {
+    B1: [{ a: 2, b: 0 }, { a: 3, b: 0 }],
+    S1: [{ a: 2, b: 0 }, { a: 3, b: 0 }],
+    E1: [{ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 0, b: 2 }],
+    B2: [{ a: 3, b: 1 }],
+    S2: [{ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 1, b: 2 }],
+    E2: []
+  },
+coral: {
+  B1: [{ a: 2, b: 1 }, { a: 3, b: 0 }, { a: 1, b: 2 }],
+  S1: [{ a: 2, b: 0 }, { a: 2, b: 1 }, { a: 3, b: 0 }],
+  E1: [{ a: 4, b: 0 }, { a: 3, b: 1 }],
+  B2: [{ a: 2, b: 1 }],
+  S2: [{ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 1, b: 2 }],
+  E2: [{ a: 3, b: 1 }, { a: 2, b: 2 }]
+},
+amoeba: {
+  B1: [{ a: 3, b: 0 }, { a: 2, b: 1 }, { a: 3, b: 1 }],
+  S1: [{ a: 2, b: 0 }, { a: 3, b: 0 }, { a: 4, b: 0 }, { a: 2, b: 1 }],
+  E1: [{ a: 5, b: 0 }, { a: 3, b: 1 }, { a: 2, b: 2 }],
+  B2: [{ a: 1, b: 2 }],
+  S2: [{ a: 0, b: 2 }, { a: 1, b: 2 }],
+  E2: [{ a: 2, b: 1 }, { a: 3, b: 1 }]
+},
+nursery: {
+  B1: [{ a: 2, b: 1 }, { a: 1, b: 2 }, { a: 3, b: 0 }],
+  S1: [{ a: 1, b: 1 }, { a: 2, b: 0 }],
+  E1: [{ a: 2, b: 1 }, { a: 3, b: 0 }],
+  B2: [{ a: 2, b: 1 }],
+  S2: [{ a: 1, b: 1 }, { a: 0, b: 2 }],
+  E2: [{ a: 2, b: 1 }, { a: 1, b: 2 }]
+},
+hex_gliders: {
+  B1: [{ a: 2, b: 0 }, { a: 1, b: 1 }],
+  S1: [{ a: 2, b: 0 }, { a: 1, b: 1 }],
+  E1: [{ a: 2, b: 1 }, { a: 0, b: 2 }],
+  B2: [{ a: 1, b: 1 }],
+  S2: [{ a: 1, b: 1 }, { a: 0, b: 2 }],
+  E2: [{ a: 2, b: 0 }]
+},
+hex_spiral: {
+  B1: [{ a: 2, b: 0 }, { a: 2, b: 1 }, { a: 1, b: 1 }],
+  S1: [{ a: 2, b: 0 }, { a: 3, b: 0 }],
+  E1: [{ a: 3, b: 1 }, { a: 2, b: 2 }, { a: 1, b: 2 }],
+  B2: [],
+  S2: [{ a: 0, b: 1 }, { a: 0, b: 2 }, { a: 1, b: 1 }],
+  E2: []
+},
+hex_crystal: {
+  B1: [{ a: 1, b: 0 }],
+  S1: [{ a: 1, b: 0 }, { a: 2, b: 0 }, { a: 3, b: 0 }, { a: 4, b: 0 }, { a: 5, b: 0 }, { a: 6, b: 0 }],
+  E1: [{ a: 3, b: 0 }, { a: 4, b: 0 }],
+  B2: [{ a: 0, b: 1 }],
+  S2: [{ a: 0, b: 1 }, { a: 0, b: 2 }, { a: 1, b: 1 }],
+  E2: []
+}
+
+};
+
+document.getElementById('btn-load-preset').onclick = () => {
+  const key = document.getElementById('preset-select').value;
+  // Deep copy so editing rules doesn't overwrite the saved preset
+  rules = JSON.parse(JSON.stringify(presets[key]));
+  renderRulesUI();
+
+  if (cells.size === 0) {
+    document.getElementById('btn-noise').click();
+  }
+};
+
+function setColors(c0, c1, c2) {
+colors = [c0, c1, c2];
+document.getElementById('col-0').value = c0;
+document.getElementById('col-1').value = c1;
+document.getElementById('col-2').value = c2;
+draw();
+}
+['col-0', 'col-1', 'col-2'].forEach((id, i) => {
+document.getElementById(id).oninput = function() {
+colors[i] = this.value;
+draw();
+};
+});
+// --- KEYBOARD SHORTCUTS ---
+window.addEventListener('keydown', e => {
+  // Ignore shortcuts when typing inside inputs or dropdowns
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+  if (e.code === 'Space') {
+    e.preventDefault();
+    document.getElementById('btn-play').click();
+  } else if (e.key === 's' || e.key === 'S' || e.code === 'ArrowRight') {
+    e.preventDefault();
+    document.getElementById('btn-step').click();
+  } else if (e.key === 'z' || e.key === 'Z' || e.code === 'ArrowLeft') {
+    e.preventDefault();
+    document.getElementById('btn-undo').click();
+  } else if (e.key === 'c' || e.key === 'C') {
+    document.getElementById('btn-clear').click();
+  } else if (e.key === 'r' || e.key === 'R') {
+    document.getElementById('btn-center').click();
+  } else if (e.key === 'n' || e.key === 'N') {
+    document.getElementById('btn-noise').click();
+  } else if (e.key === 'm' || e.key === 'M') {
+    document.getElementById('btn-mutate').click();
+  } else if (e.key === '+' || e.key === '=') {
+  e.preventDefault();
+  cellSize = Math.min(64, Math.max(cellSize + 1, Math.round(cellSize * 1.2)));
+  updateHUD();
+  draw();
+} else if (e.key === '-' || e.key === '_') {
+  e.preventDefault();
+  cellSize = Math.max(2, Math.min(cellSize - 1, Math.round(cellSize * 0.8)));
+  updateHUD();
+  draw();
+}
+
+});
+
+// --- MAIN LOOP ---
+function loop(timestamp) {
+if (running && timestamp - lastFrameTime >= 1000 / fps) {
+stepSimulation();
+lastFrameTime = timestamp;
+}
+requestAnimationFrame(loop);
+}
+renderRulesUI();
+resizeCanvas();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+
