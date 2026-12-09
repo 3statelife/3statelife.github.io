@@ -132,7 +132,7 @@ border: 1px solid #333;
 <div class="row" style="margin-bottom: 8px;">
   <label style="font-size: 12px;">Rule Presets:</label>
   <select id="preset-select" style="flex:1;">
-    <option value="default">Square: Default Ecosystem </option>
+    <option value="default">Square: Default Ruleset (Fibonacci expansion) </option>
     <option value="custom" hidden>Custom</option>
     <option value="conway">Square: Conway's Game of Life (B3/S23)</option>
     <option value="brians">Square: Brian's Brain (Glider Chaos)</option>
@@ -146,7 +146,7 @@ border: 1px solid #333;
     <option value="hex_spiral">Hex: Hexagonal Spiral Waves</option>
     <option value="hex_crystal">Hex: Snowflake Crystal</option>
   </select>
-  <button class="small" id="btn-load-preset">Load</button>
+  <button class="small" id="btn-load-preset">Load Selected Ruleset</button>
 </div>
 <div class="row" style="margin-bottom: 8px;">
   <button class="small" id="btn-export-rules" style="flex:1;">Copy Rules</button>
@@ -241,12 +241,12 @@ const ruleMeta = [
 
 // Default starter ruleset
 let rules = {
-B1: [{ a: 2, b: 1 }, { a: 2, b: 2 }],
-S1: [{ a: 2, b: 0 }, { a: 1, b: 1 }],
-E1: [{ a: 0, b: 3 }, { a: 1, b: 2 }],
-B2: [{ a: 1, b: 2 }],
-S2: [{ a: 2, b: 2 }, { a: 1, b: 2 }],
-E2: [{ a: 2, b: 1 }]
+B1: [{ a: 1, b: 0 }],
+S1: [{ a: 3, b: 0 }, { a: 2, b: 5 }],
+E1: [{ a: 3, b: 4 }, { a: 6, b: 1 }],
+B2: [{ a: 1, b: 3 }, { a: 1, b: 7 }, { a: 3, b: 2 }, { a: 3, b: 4 }, { a: 6, b: 0 }],
+S2: [{ a: 3, b: 2 }, { a: 1, b: 2 }, { a: 3, b: 5 }],
+E2: [{ a: 3, b: 4 }, { a: 3, b: 3 }, { a: 4, b: 3 }]
 };
 
 const canvas = document.getElementById('grid-canvas');
@@ -739,12 +739,12 @@ document.getElementById('btn-import-pattern').onclick = () => {
 };
 const presets = {
   default: {
-    B1: [{ a: 2, b: 1 }, { a: 2, b: 2 }],
-    S1: [{ a: 2, b: 0 }, { a: 1, b: 1 }],
-    E1: [{ a: 0, b: 3 }, { a: 1, b: 2 }],
-    B2: [{ a: 1, b: 2 }],
-    S2: [{ a: 2, b: 2 }, { a: 1, b: 2 }],
-    E2: [{ a: 2, b: 1 }]
+    B1: [{ a: 1, b: 0 }],
+    S1: [{ a: 3, b: 0 }, { a: 2, b: 5 }],
+    E1: [{ a: 3, b: 4 }, { a: 6, b: 1 }],
+    B2: [{ a: 1, b: 3 }, { a: 1, b: 7 }, { a: 3, b: 2 }, { a: 3, b: 4 }, { a: 6, b: 0 }],
+    S2: [{ a: 3, b: 2 }, { a: 1, b: 2 }, { a: 3, b: 5 }],
+    E2: [{ a: 3, b: 4 }, { a: 3, b: 3 }, { a: 4, b: 3 }]
   },
     conway: {
     B1: [
