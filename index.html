@@ -11,6 +11,31 @@ body { margin: 0; display: flex; height: 100vh; background: #111; color: #eee; o
 width: 340px; background: #1c1c1e; border-right: 1px solid #333;
 padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
 }
+
+#sidebar {
+  transition: margin-left 0.25s ease;
+}
+#sidebar.collapsed {
+  margin-left: -340px;
+}
+#toggle-sidebar {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  z-index: 20;
+  width: 24px;
+  height: 56px;
+  padding: 0;
+  background: #1c1c1e;
+  border: 1px solid #333;
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 h2 { margin: 0 0 4px 0; font-size: 16px; color: #fff; }
 .section { background: #262629; padding: 10px; border-radius: 8px; border: 1px solid #38383c; }
 .section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; color: #aaa; margin-bottom: 8px; }
@@ -59,7 +84,9 @@ border: 1px solid #333;
   so I added a few things, including another state (hence "3statelife"), a hexagon mode, and an editable rule set. Here's how it works: <br>
   The "a" and "b" columns with numbers and boxes change a specific rule: for example, if you want a cell to turn from 0 (off) to 1 (a), you would put the number of required cells
   it needs to change: number of "a" cells and number of "b" cells, or 1 and 2, respectively. You can add more rules to make it more likely that it will change from a zero to a one, 
-  or no rules to prevent that cell transition from happening.
+  or no rules to prevent that cell transition from happening.<br> <br>
+  <b>Notes:</b>Remember to click "load" when you select a preset, otherwise the rules will not change. Presets that say "hex" will not necessarily work for the square grid, 
+  and the same for presets that say "square" on the hex grid.
 </div>
 
 </div>
@@ -79,8 +106,8 @@ border: 1px solid #333;
   <button id="btn-step">Step</button>
   <button id="btn-undo" title="Step back or undo last draw (Z / Left Arrow)">Undo</button>
   <button id="btn-reset" title="Reset back to your starting drawing before Play/Step">Reset</button>
-  <button id="btn-clear" class="danger">Clear</button>
   <button id="btn-center">Center</button>
+  <button id="btn-clear" class="danger">Clear</button>
 </div>
 
 <div class="row" style="margin-top: 6px;">
@@ -157,6 +184,7 @@ border: 1px solid #333;
 </div>
 
 <div id="canvas-container">
+  <button id="toggle-sidebar" title="Toggle Menu">◀</button>
 <canvas id="grid-canvas"></canvas>
 <div id="hud">Gen: <span id="gen-count">0</span> | Active Cells: <span id="cell-count">0</span> | Zoom: <span id="zoom-val">16</span>px</div>
 </div>
@@ -873,6 +901,16 @@ colors[i] = this.value;
 draw();
 };
 });
+
+// --- ARROW TOGGLE ---
+const sidebar = document.getElementById('sidebar');
+const toggleBtn = document.getElementById('toggle-sidebar');
+
+toggleBtn.addEventListener('click', () => {
+  sidebar.classList.toggle('collapsed');
+  toggleBtn.textContent = sidebar.classList.contains('collapsed') ? '▶' : '◀';
+});
+
 // --- KEYBOARD SHORTCUTS ---
 window.addEventListener('keydown', e => {
   // Ignore shortcuts when typing inside inputs or dropdowns
