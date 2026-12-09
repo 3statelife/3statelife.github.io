@@ -909,6 +909,11 @@ const toggleBtn = document.getElementById('toggle-sidebar');
 toggleBtn.addEventListener('click', () => {
   sidebar.classList.toggle('collapsed');
   toggleBtn.textContent = sidebar.classList.contains('collapsed') ? '▶' : '◀';
+
+  // Tell the canvas to recalculate its internal resolution after the 0.25s slide
+  setTimeout(() => {
+    window.dispatchEvent(new Event('resize'));
+  }, 260);
 });
 
 // --- KEYBOARD SHORTCUTS ---
